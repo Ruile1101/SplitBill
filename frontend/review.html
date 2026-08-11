@@ -65,12 +65,7 @@
           console.warn('Unable to read OCR result from session storage.', error);
         }
 
-        return [
-          { name: 'Chicken Rice', price: 12.00 },
-          { name: 'Pizza', price: 16.00 },
-          { name: 'French Fries', price: 8.00 },
-          { name: 'Coke', price: 5.00 }
-        ];
+        return [];
       }
 
       function renderRows(items, focusIndex = null) {
@@ -194,7 +189,9 @@
       });
 
       renderRows(getInitialItems());
-      reviewStatus.textContent = 'Use the action button to edit each line, then confirm your items.';
+      reviewStatus.textContent = reviewItems.length
+        ? 'Use the action button to edit each line, then confirm your items.'
+        : 'No scanned items found. Add them manually or scan the receipt again.';
     </script>
   </body>
 </html>

@@ -8,6 +8,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="styles.css" />
+    <script src="config.js"></script>
   </head>
   <body>
     <header class="site-header">
@@ -23,24 +24,43 @@
         <h1 id="bill-details-heading">Scanned Bill Details</h1>
         <p class="scan-source" id="scan-source">Checking the scanned receipt…</p>
         <div class="line-items" id="ocr-items" aria-label="Receipt items"><div class="loading-row"><span></span><b></b></div><div class="loading-row"><span></span><b></b></div><div class="loading-row"><span></span><b></b></div></div>
-        <div class="bill-summary"><div><span>Subtotal</span><b id="subtotal">—</b></div><div><span>Service Charge (10%)</span><b id="service-charge">—</b></div><div><span>Tax (11%)</span><b id="tax">—</b></div></div>
+        <div class="bill-summary"><div><span>Subtotal</span><b id="subtotal">—</b></div><div><span id="service-charge-label">Service Charge</span><b id="service-charge">—</b></div><div><span id="tax-label">Tax</span><b id="tax">—</b></div></div>
         <div class="total"><b>Total Bill</b><strong id="total">—</strong></div>
+        <p class="upload-error" id="ocr-error" role="alert" hidden></p>
+        <button class="continue" id="retry-ocr" type="button" hidden>Try Scanning Again</button>
         <a class="continue" id="confirm-ocr" href="review.html" aria-disabled="true">Confirm &amp; Proceed</a>
       </section>
     </main>
     <script>
-      const fallbackResult = { source: 'demo', ocr_status: 'COMPLETED', merchant_name: 'ABC Restaurant', items: [{ name: 'Chicken Rice', price: 12 }, { name: 'Pizza', price: 16 }, { name: 'French Fries', price: 8 }, { name: 'Coke', price: 5 }], subtotal: 41, service_charge: 4.10, tax: 4.51, total: 49.61 };
-      const money = (value) => `RM${Number(value).toFixed(2)}`;
+      const money = (value) => `RM${Number(value || 0).toFixed(2)}`;
       const ocrStatus = document.getElementById('ocr-status');
       const merchantName = document.getElementById('merchant-name');
       const scanSource = document.getElementById('scan-source');
       const ocrItems = document.getElementById('ocr-items');
+      const ocrError = document.getElementById('ocr-error');
+      const retryButton = document.getElementById('retry-ocr');
       const confirmOcr = document.getElementById('confirm-ocr');
-      function renderOcr(result, isFallback) {
-        merchantName.textContent = result.merchant_name;
+      const receiptName = sessionStorage.getItem('smartSplitReceiptName');
+
+      function rateLabel(base, rate) {
+        return rate ? `${base} (${rate}%)` : base;
+      }
+
+      function renderOcr(result) {
+        merchantName.textContent = result.merchant_name || 'Unknown Merchant';
         ocrStatus.innerHTML = '<i></i> OCR COMPLETED';
-        scanSource.textContent = isFallback ? 'Demo OCR result shown while the OCR service is being connected.' : `Receipt processed${sessionStorage.getItem('smartSplitReceiptName') ? `: ${sessionStorage.getItem('smartSplitReceiptName')}` : '.'}`;
-        ocrItems.replaceChildren(...result.items.map((item) => { const row = document.createElement('div'); const name = document.createElement('span'); const price = document.createElement('b'); name.textContent = item.name; price.textContent = money(item.price); row.append(name, price); return row; }));
+        scanSource.textContent = `Receipt processed${receiptName ? `: ${receiptName}` : '.'}`;
+        ocrItems.replaceChildren(...result.items.map((item) => {
+          const row = document.createElement('div');
+          const name = document.createElement('span');
+          const price = document.createElement('b');
+          name.textContent = item.name;
+          price.textContent = money(item.price);
+          row.append(name, price);
+          return row;
+        }));
+        document.getElementById('service-charge-label').textContent = rateLabel('Service Charge', result.service_charge_rate);
+        document.getElementById('tax-label').textContent = rateLabel('Tax', result.tax_rate);
         document.getElementById('subtotal').textContent = money(result.subtotal);
         document.getElementById('service-charge').textContent = money(result.service_charge);
         document.getElementById('tax').textContent = money(result.tax);
@@ -48,12 +68,74 @@
         sessionStorage.setItem('smartSplitOcrResult', JSON.stringify(result));
         confirmOcr.removeAttribute('aria-disabled');
       }
-      async function loadOcrResult() {
-        try { const response = await fetch('../backend/api/ocr-result.php', { headers: { Accept: 'application/json' } }); if (!response.ok) throw new Error('OCR result request failed'); renderOcr(await response.json(), false); }
-        catch (error) { renderOcr(fallbackResult, true); }
+
+      function showScanError(message) {
+        ocrStatus.innerHTML = '<i></i> SCAN FAILED';
+        merchantName.textContent = 'Scan unavailable';
+        scanSource.textContent = 'The receipt could not be read.';
+        ocrItems.replaceChildren();
+        ocrError.textContent = message;
+        ocrError.hidden = false;
+        retryButton.hidden = false;
+        confirmOcr.setAttribute('aria-disabled', 'true');
       }
+
+      function showScanning() {
+        ocrStatus.innerHTML = '<i></i> READING RECEIPT';
+        merchantName.textContent = 'Scanning\u2026';
+        scanSource.textContent = receiptName ? `Sending ${receiptName} to the OCR service\u2026` : 'Sending the receipt to the OCR service\u2026';
+        ocrItems.innerHTML = '<div class="loading-row"><span></span><b></b></div><div class="loading-row"><span></span><b></b></div><div class="loading-row"><span></span><b></b></div>';
+        ocrError.hidden = true;
+        retryButton.hidden = true;
+        confirmOcr.setAttribute('aria-disabled', 'true');
+      }
+
+      async function scanReceipt() {
+        const dataUrl = sessionStorage.getItem('smartSplitReceiptImage');
+        if (!dataUrl) {
+          showScanError('No receipt image found. Go back to the upload step and choose a receipt.');
+          return;
+        }
+
+        showScanning();
+
+        try {
+          const blob = await (await fetch(dataUrl)).blob();
+          const formData = new FormData();
+          formData.append('receipt', blob, receiptName || 'receipt.jpg');
+
+          const response = await fetch(`${window.SMARTSPLIT_API_BASE}/api/scan`, {
+            method: 'POST',
+            headers: { Accept: 'application/json' },
+            body: formData
+          });
+
+          if (!response.ok) {
+            const detail = await response.json().catch(() => null);
+            throw new Error(detail?.detail || `OCR service returned ${response.status}.`);
+          }
+
+          const result = await response.json();
+          if (!Array.isArray(result.items) || result.items.length === 0) {
+            showScanError('No items could be read from this receipt. Try a clearer photo.');
+            return;
+          }
+
+          renderOcr(result);
+        } catch (error) {
+          showScanError(`${error.message} Make sure the OCR backend is running at ${window.SMARTSPLIT_API_BASE}.`);
+        }
+      }
+
+      retryButton.addEventListener('click', scanReceipt);
       confirmOcr.addEventListener('click', (event) => { if (confirmOcr.getAttribute('aria-disabled') === 'true') event.preventDefault(); });
-      loadOcrResult();
+
+      const cachedResult = sessionStorage.getItem('smartSplitOcrResult');
+      if (cachedResult) {
+        try { renderOcr(JSON.parse(cachedResult)); } catch (error) { scanReceipt(); }
+      } else {
+        scanReceipt();
+      }
     </script>
   </body>
 </html>
