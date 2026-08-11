@@ -1,24 +1,98 @@
 import re
 
+# ============================================================
+# BASIC TEXT HELPERS
+# ============================================================
+
+def clean_text(text):
+
+    if not text:
+        return ""
+
+    return text.strip()
+
+# ============================================================
+# OCR TEXT NORMALIZATION
+# ============================================================
+
+
+
+def normalize_ocr_text(text):
+    """
+    Normalize common OCR mistakes without changing
+    the original meaning.
+    """
+
+    if not text:
+        return ""
+
+    text = text.strip()
+
+    # Remove repeated spaces
+    text = re.sub(r"\s+", " ", text)
+
+    # Common OCR replacements
+    replacements = {
+        "R M": "RM",
+        "r m": "RM",
+        "Rm": "RM",
+
+        "servce": "service",
+        "servlce": "service",
+        "servic": "service",
+
+        "subtotaI": "subtotal",
+        "subtota1": "subtotal",
+
+        "totaI": "total",
+        "tota1": "total",
+
+        "SSTI": "SST",
+        "SsT": "SST",
+
+        "masterard": "mastercard",
+    }
+
+    for old, new in replacements.items():
+        text = text.replace(old, new)
+
+    return text
 
 # ============================================================
 # BASIC HELPERS
 # ============================================================
 
-def clean_text(text):
+def normalize_price_text(text):
+
+    if not text:
+        return ""
+
+    text = text.upper().strip()
+
+    # Remove RM
+    text = text.replace("RM", "")
+
+    # OCR corrections
+    text = text.replace("O", "0")
+    text = text.replace("I", "1")
+    text = text.replace("L", "1")
+
+    # Remove spaces
+    text = text.replace(" ", "")
+
+    # Remove common currency symbols
+    text = text.replace("$", "")
+    text = text.replace(":", "")
+
     return text.strip()
 
 
 def is_price(text):
 
-    text = text.upper()
+    text = normalize_price_text(text)
 
-    text = text.replace(
-        "RM",
-        ""
-    )
-
-    text = text.strip()
+    if not text:
+        return False
 
     # Normal price
     if re.fullmatch(
@@ -27,11 +101,13 @@ def is_price(text):
     ):
         return True
 
-    # OCR sometimes reads 0.00 as 00
+    # OCR sometimes reads RM0.00 as 00
     if text in {
         "00",
         "000",
-        "0"
+        "0",
+        "0.0",
+        "0.00"
     }:
         return True
 
@@ -40,31 +116,29 @@ def is_price(text):
 
 def extract_price(text):
 
-    text = text.upper()
+    text = normalize_price_text(text)
 
-    text = text.replace(
-        "RM",
-        ""
-    )
+    if not text:
+        return None
 
-    text = text.strip()
-
-    # OCR correction
     if text in {
         "00",
-        "000"
+        "000",
+        "0",
+        "0.0",
+        "0.00"
     }:
         return 0.00
 
-    match = re.search(
+    match = re.fullmatch(
         r"\d+(?:\.\d{1,2})?",
         text
     )
 
     if match:
-
-        return float(
-            match.group()
+        return round(
+            float(match.group()),
+            2
         )
 
     return None
@@ -124,8 +198,20 @@ def get_height(item):
 
 def sort_ocr_results(results):
 
+    normalized_results = []
+
+    for item in results:
+
+        new_item = item.copy()
+
+        new_item["text"] = normalize_ocr_text(
+            item["text"]
+        )
+
+        normalized_results.append(new_item)
+
     return sorted(
-        results,
+        normalized_results,
         key=lambda item: (
             get_y(item),
             get_x(item)
@@ -159,29 +245,46 @@ def is_header_or_metadata(text):
         # Location
         "pavilion",
         "pavillion",
+        "mall",
+        "shopping",
+        "jalan",
+        "road",
+        "street",
 
         # Telephone
         "tel:",
         "tel ",
         "phone",
+        "mobile",
 
         # Receipt information
-        "ss1:",
-        "s1no:",
-        "posno:",
-        "tbl.no:",
-        "rno:",
-        "em#",
-        "ord#",
+        "receipt",
+        "invoice",
+        "invoice no",
+        "receipt no",
+        "order no",
+        "order #",
+        "table",
+        "tbl",
+        "cashier",
+        "terminal",
+        "pos",
 
         # Dining
         "eat-in",
+        "dine-in",
+        "takeaway",
+        "take away",
 
         # Payment
-        "credit/debit",
+        "credit",
+        "debit",
         "mastercard",
-        "masterard",
+        "visa",
         "cash",
+        "qrpay",
+        "tng",
+        "touch n go",
 
         # Footer
         "thank you",
@@ -189,13 +292,9 @@ def is_header_or_metadata(text):
         "http",
         "www.",
         "einvoice",
-        "request timeline",
         "scan the qr",
 
-        # Address-related
-        "jalan",
-        "road",
-        "street",
+        # Company
         "sdn bhd",
         "sdn. bhd"
     ]
@@ -340,6 +439,17 @@ def find_service_tax(results):
 # FIND TOTAL
 # ============================================================
 
+TOTAL_KEYWORDS = [
+    "grand total",
+    "total amount",
+    "amount due",
+    "amount payable",
+    "net total",
+    "total due",
+    "payable",
+    "total"
+]
+
 def find_total(results):
 
     candidates = []
@@ -348,46 +458,67 @@ def find_total(results):
 
         text = item["text"].lower()
 
-        # Ignore "Total(RM)" payment summary
+        # Ignore payment summary
         if "total(rm)" in text:
             continue
 
-        if "total" not in text:
+        matched_keyword = None
+
+        for keyword in TOTAL_KEYWORDS:
+
+            if keyword in text:
+                matched_keyword = keyword
+                break
+
+        if matched_keyword is None:
             continue
 
+        # -----------------------------------------
+        # Case 1:
+        # TOTAL
+        # RM20.90
+        # -----------------------------------------
+
         for next_item in results[
-            i + 1:i + 10
+            i + 1:i + 8
         ]:
 
             next_text = next_item["text"]
 
-            if not is_price(
-                next_text
-            ):
+            if not is_price(next_text):
                 continue
 
             value = extract_price(
                 next_text
             )
 
-            if value is None:
-                continue
-
-            # Ignore zero payment values
-            if value == 0:
+            if value is None or value <= 0:
                 continue
 
             candidates.append({
                 "value": value,
-                "y": get_center_y(
-                    next_item
-                )
+                "priority": 2,
+                "y": get_center_y(next_item)
             })
 
-    # --------------------------------------------------------
-    # Also look for a large amount immediately before
-    # Mastercard / payment information.
-    # --------------------------------------------------------
+        # -----------------------------------------
+        # Case 2:
+        # TOTAL RM20.90
+        # -----------------------------------------
+
+        value = extract_price(text)
+
+        if value is not None and value > 0:
+
+            candidates.append({
+                "value": value,
+                "priority": 3,
+                "y": get_center_y(item)
+            })
+
+    # ---------------------------------------------
+    # Payment section fallback
+    # ---------------------------------------------
 
     for i, item in enumerate(results):
 
@@ -395,7 +526,9 @@ def find_total(results):
 
         if (
             "master" in text
-            or "credit/debit" in text
+            or "credit" in text
+            or "debit" in text
+            or "visa" in text
         ):
 
             for previous_item in reversed(
@@ -414,6 +547,7 @@ def find_total(results):
 
                         candidates.append({
                             "value": value,
+                            "priority": 1,
                             "y": get_center_y(
                                 previous_item
                             )
@@ -424,15 +558,16 @@ def find_total(results):
     if not candidates:
         return None
 
-    # For receipts, the actual final total is
-    # normally the largest non-zero amount
-    # in this payment section.
+    # Prefer explicit total keyword
+    candidates.sort(
+        key=lambda x: (
+            x["priority"],
+            x["value"]
+        ),
+        reverse=True
+    )
 
-    return max(
-        candidates,
-        key=lambda x: x["value"]
-    )["value"]
-
+    return candidates[0]["value"]
 
 # ============================================================
 # FIND SUBTOTAL
@@ -453,17 +588,58 @@ def find_subtotal(results):
 
 def find_merchant(results):
 
-    for item in results:
+    candidates = []
 
-        text = item["text"]
+    for index, item in enumerate(results):
 
-        upper = text.upper()
+        text = clean_text(
+            item["text"]
+        )
 
-        if "CHICKEN RICE SHOP" in upper:
+        if not text:
+            continue
 
-            return "THE CHICKEN RICE SHOP"
+        # Only inspect the upper part
+        # of the receipt
+        if index > min(15, len(results)):
+            break
 
-    return None
+        lower = text.lower()
+
+        # Ignore obvious metadata
+        if is_header_or_metadata(text):
+            continue
+
+        # Ignore prices
+        if is_price(text):
+            continue
+
+        # Ignore dates
+        if re.search(
+            r"\d{1,4}[-/]\d{1,2}[-/]\d{1,4}",
+            text
+        ):
+            continue
+
+        # Need letters
+        if not re.search(
+            r"[A-Za-z]",
+            text
+        ):
+            continue
+
+        # Ignore very long address-like lines
+        if len(text) > 50:
+            continue
+
+        candidates.append(text)
+
+    if not candidates:
+        return None
+
+    # Usually the first meaningful line
+    # is the merchant
+    return candidates[0]
 
 
 # ============================================================
@@ -472,18 +648,31 @@ def find_merchant(results):
 
 def find_location(results):
 
+    location_keywords = [
+        "pavilion",
+        "pavillion",
+        "mall",
+        "shopping",
+        "jalan",
+        "road",
+        "street",
+        "branch",
+        "outlet"
+    ]
+
     for item in results:
 
-        text = item["text"]
+        text = clean_text(
+            item["text"]
+        )
 
         lower = text.lower()
 
-        if (
-            "pavilion" in lower
-            or "pavillion" in lower
-        ):
+        for keyword in location_keywords:
 
-            return text
+            if keyword in lower:
+
+                return text
 
     return None
 
@@ -494,17 +683,28 @@ def find_location(results):
 
 def find_date(results):
 
-    pattern = r"\d{4}-\d{2}-\d{2}"
+    patterns = [
+
+        r"\d{4}[-/]\d{1,2}[-/]\d{1,2}",
+
+        r"\d{1,2}[-/]\d{1,2}[-/]\d{4}",
+
+        r"\d{1,2}[-/]\d{1,2}[-/]\d{2}"
+    ]
 
     for item in results:
 
-        match = re.search(
-            pattern,
-            item["text"]
-        )
+        text = item["text"]
 
-        if match:
-            return item["text"]
+        for pattern in patterns:
+
+            match = re.search(
+                pattern,
+                text
+            )
+
+            if match:
+                return match.group()
 
     return None
 
@@ -654,6 +854,37 @@ def build_item_hierarchy(items):
 # EXTRACT RAW ITEM TEXT
 # ============================================================
 
+ITEM_IGNORE_KEYWORDS = [
+    "subtotal",
+    "service charge",
+    "service tax",
+    "tax",
+    "sst",
+    "total",
+    "grand total",
+    "amount due",
+    "amount payable",
+    "cash",
+    "change",
+    "payment",
+    "credit",
+    "debit",
+    "visa",
+    "mastercard"
+]
+
+
+def is_non_item_line(text):
+
+    lower = text.lower()
+
+    for keyword in ITEM_IGNORE_KEYWORDS:
+
+        if keyword in lower:
+            return True
+
+    return False
+
 def extract_items(results):
 
     item_section = find_item_section(
@@ -672,11 +903,67 @@ def extract_items(results):
             item["text"]
         )
 
+        # ============================================
         # Skip empty
+        # ============================================
+
         if not text:
             continue
 
-        # Skip metadata
+        # ============================================
+        # NEW:
+        # Ignore subtotal / tax / total / payment
+        # ============================================
+
+        if is_non_item_line(text):
+            continue
+
+        # ============================================
+        # NEW:
+        # Detect item + price on SAME LINE
+        #
+        # Example:
+        # Chicken Rice     12.90
+        # Milo              5.00
+        # ============================================
+
+        line_price = extract_price_from_line(
+            text
+        )
+
+        if line_price is not None:
+
+            item_name = remove_price_from_line(
+                text
+            )
+
+            if item_name:
+
+                quantity, item_name = (
+                    extract_quantity_and_name(
+                        item_name
+                    )
+                )
+
+                item_type = classify_item_type(
+                    item_name,
+                    line_price
+                )
+
+                items.append({
+                    "name": item_name,
+                    "quantity": quantity,
+                    "price": line_price,
+                    "type": item_type,
+                    "bbox": item["bbox"]
+                })
+
+            continue
+
+        # ============================================
+        # Existing logic
+        # ============================================
+
         if is_header_or_metadata(text):
             continue
 
@@ -702,14 +989,6 @@ def extract_items(results):
         ):
             continue
 
-        # Skip obvious transaction IDs
-        if re.fullmatch(
-            r"[A-Z0-9#:/\-]+",
-            text,
-            re.IGNORECASE
-        ):
-            continue
-
         # Require at least some letters
         if not re.search(
             r"[A-Za-z]",
@@ -728,8 +1007,15 @@ def extract_items(results):
             price
         )
 
+        quantity, item_name = (
+            extract_quantity_and_name(
+                text
+            )
+        )
+
         items.append({
-            "name": text,
+            "name": item_name,
+            "quantity": quantity,
             "price": price,
             "type": item_type,
             "bbox": item["bbox"]
@@ -738,6 +1024,30 @@ def extract_items(results):
     return build_item_hierarchy(
         items
     )
+
+def extract_quantity_and_name(text):
+
+    # Example:
+    # 2 Chicken Rice
+    # 2x Chicken Rice
+    # 2 x Chicken Rice
+
+    match = re.match(
+        r"^\s*(\d+)\s*[xX]?\s+(.+)$",
+        text
+    )
+
+    if match:
+
+        quantity = int(
+            match.group(1)
+        )
+
+        name = match.group(2).strip()
+
+        return quantity, name
+
+    return 1, text
 
 #============================================================
 # EXTRACT PERCENTAGE
@@ -1048,6 +1358,32 @@ def find_price_for_item(
 
     return best["price"]
 
+def extract_price_from_line(text):
+
+    if not text:
+        return None
+
+    # Find a price at the end of the line
+    match = re.search(
+        r"(?:RM\s*)?(\d+\.\d{1,2})\s*$",
+        text.upper()
+    )
+
+    if match:
+        return float(
+            match.group(1)
+        )
+
+    return None
+
+def remove_price_from_line(text):
+
+    return re.sub(
+        r"\s*(?:RM\s*)?\d+\.\d{1,2}\s*$",
+        "",
+        text,
+        flags=re.IGNORECASE
+    ).strip()
 
 # ============================================================
 # MAIN PARSER
@@ -1170,5 +1506,5 @@ def parse_receipt(ocr_results):
 
         "service_charge_rate": service_charge_rate,
 
-        "service_tax_rate": service_tax_rate,
-}
+        "service_tax_rate": service_tax_rate
+    }
