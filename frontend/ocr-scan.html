@@ -26,6 +26,7 @@
         <div class="line-items" id="ocr-items" aria-label="Receipt items"><div class="loading-row"><span></span><b></b></div><div class="loading-row"><span></span><b></b></div><div class="loading-row"><span></span><b></b></div></div>
         <div class="bill-summary"><div><span>Subtotal</span><b id="subtotal">—</b></div><div><span id="service-charge-label">Service Charge</span><b id="service-charge">—</b></div><div><span id="tax-label">Tax</span><b id="tax">—</b></div></div>
         <div class="total"><b>Total Bill</b><strong id="total">—</strong></div>
+        <p class="upload-error" id="ocr-warning" role="status" hidden></p>
         <p class="upload-error" id="ocr-error" role="alert" hidden></p>
         <button class="continue" id="retry-ocr" type="button" hidden>Try Scanning Again</button>
         <a class="continue" id="confirm-ocr" href="review.html" aria-disabled="true">Confirm &amp; Proceed</a>
@@ -38,6 +39,7 @@
       const scanSource = document.getElementById('scan-source');
       const ocrItems = document.getElementById('ocr-items');
       const ocrError = document.getElementById('ocr-error');
+      const ocrWarning = document.getElementById('ocr-warning');
       const retryButton = document.getElementById('retry-ocr');
       const confirmOcr = document.getElementById('confirm-ocr');
       const receiptName = sessionStorage.getItem('smartSplitReceiptName');
@@ -65,6 +67,8 @@
         document.getElementById('service-charge').textContent = money(result.service_charge);
         document.getElementById('tax').textContent = money(result.tax);
         document.getElementById('total').textContent = money(result.total);
+        ocrWarning.hidden = result.total_verified !== false;
+        ocrWarning.textContent = 'The printed total does not match the scanned items. Check the amounts on the next step.';
         sessionStorage.setItem('smartSplitOcrResult', JSON.stringify(result));
         confirmOcr.removeAttribute('aria-disabled');
       }
@@ -74,6 +78,7 @@
         merchantName.textContent = 'Scan unavailable';
         scanSource.textContent = 'The receipt could not be read.';
         ocrItems.replaceChildren();
+        ocrWarning.hidden = true;
         ocrError.textContent = message;
         ocrError.hidden = false;
         retryButton.hidden = false;
@@ -86,6 +91,7 @@
         scanSource.textContent = receiptName ? `Sending ${receiptName} to the OCR service\u2026` : 'Sending the receipt to the OCR service\u2026';
         ocrItems.innerHTML = '<div class="loading-row"><span></span><b></b></div><div class="loading-row"><span></span><b></b></div><div class="loading-row"><span></span><b></b></div>';
         ocrError.hidden = true;
+        ocrWarning.hidden = true;
         retryButton.hidden = true;
         confirmOcr.setAttribute('aria-disabled', 'true');
       }
@@ -123,7 +129,7 @@
 
           renderOcr(result);
         } catch (error) {
-          showScanError(`${error.message} Make sure the OCR backend is running at ${window.SMARTSPLIT_API_BASE}.`);
+          showScanError(`${error.message.replace(/\.?$/, '.')} Make sure the OCR backend is running at ${window.SMARTSPLIT_API_BASE}.`);
         }
       }
 
