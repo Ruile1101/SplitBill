@@ -1,5 +1,0 @@
-paddleocr
-paddlepaddle
-fastapi
-python-multipart
-uvicorn
