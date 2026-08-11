@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Add Payment QR — SmartSplit</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="index.html" aria-label="SmartSplit home"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3h8a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M9 8h6M9 12h6M9 16h3"/><path d="M4 7v10"/></svg></span><span class="brand-name">SmartSplit</span><span class="login-pill">NO LOGIN REQUIRED</span></a>
+      <ol class="progress" aria-label="Bill creation progress">
+        <li class="complete"><a href="setup.html" title="Back to Setup"><span><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m4 8 2.5 2.5L12 5"/></svg></span>Setup</a></li><i>›</i>
+        <li class="active"><span>2</span>QR Code</li><i>›</i>
+        <li><span>3</span>Upload</li><i>›</i><li><span>4</span>OCR Scan</li><i>›</i><li><span>5</span>Review</li>
+      </ol>
+      <nav class="nav-links" aria-label="Main navigation"><a href="index.html#how-it-works">How it works</a><a class="source-link" href="https://github.com" target="_blank" rel="noreferrer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77 5.44 5.44 0 0 0 3.5 8.53c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></svg>Open Source</a></nav>
+    </header>
+    <main class="setup-main qr-main">
+      <form class="bill-card qr-card" action="upload.html" method="get" id="qr-form">
+        <div class="payer-line">PAYER: <strong>MAK</strong></div>
+        <h1>Add Payment QR</h1>
+        <p class="qr-description">This QR code will be presented to others so they can<br /> immediately pay you back.</p>
+        <label class="upload-zone" for="qr-upload" id="qr-drop-zone" tabindex="0" role="button" aria-describedby="qr-upload-help">
+          <input id="qr-upload" type="file" accept="image/*" />
+          <span class="upload-prompt" id="upload-prompt"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12V8a3 3 0 0 1 3-3h4M20 5h4a3 3 0 0 1 3 3v4M27 20v4a3 3 0 0 1-3 3h-4M12 27H8a3 3 0 0 1-3-3v-4"/><path d="M12 11h8v8h-8z"/></svg><strong>Upload TNG QR Code</strong><span id="qr-upload-help">Drop your saved Touch 'n Go screenshot here</span></span>
+          <span class="upload-preview" id="upload-preview" hidden><img id="qr-preview-image" alt="Selected TNG QR code" /><span><strong id="qr-file-name"></strong><small>Ready to continue</small></span></span>
+        </label>
+        <p class="upload-error" id="upload-error" role="alert" hidden></p>
+        <button class="continue" id="qr-continue" type="submit" disabled>Continue</button>
+      </form>
+    </main>
+    <script>
+      const qrForm = document.getElementById('qr-form');
+      const qrInput = document.getElementById('qr-upload');
+      const qrZone = document.getElementById('qr-drop-zone');
+      const qrPrompt = document.getElementById('upload-prompt');
+      const qrPreview = document.getElementById('upload-preview');
+      const qrPreviewImage = document.getElementById('qr-preview-image');
+      const qrFileName = document.getElementById('qr-file-name');
+      const qrError = document.getElementById('upload-error');
+      const qrContinue = document.getElementById('qr-continue');
+      let previewUrl = null;
+      let hasValidQr = false;
+
+      function showError(message) {
+        hasValidQr = false;
+        qrError.textContent = message;
+        qrError.hidden = false;
+        qrZone.classList.add('has-error');
+        qrZone.classList.remove('has-file');
+        qrPreview.hidden = true;
+        qrPrompt.hidden = false;
+        qrContinue.disabled = true;
+      }
+
+      function selectQrFile(file) {
+        if (!file) return;
+        if (!file.type.startsWith('image/')) {
+          showError('Please select a PNG, JPG, or other image file.');
+          return;
+        }
+        if (file.size > 5 * 1024 * 1024) {
+          showError('Please choose an image smaller than 5 MB.');
+          return;
+        }
+        if (previewUrl) URL.revokeObjectURL(previewUrl);
+        previewUrl = URL.createObjectURL(file);
+        qrPreviewImage.src = previewUrl;
+        qrFileName.textContent = file.name;
+        hasValidQr = true;
+        qrError.hidden = true;
+        qrZone.classList.remove('has-error');
+        qrZone.classList.add('has-file');
+        qrPrompt.hidden = true;
+        qrPreview.hidden = false;
+        qrContinue.disabled = false;
+      }
+
+      qrInput.addEventListener('change', () => selectQrFile(qrInput.files[0]));
+      qrZone.addEventListener('dragover', (event) => { event.preventDefault(); qrZone.classList.add('is-dragging'); });
+      qrZone.addEventListener('dragleave', () => qrZone.classList.remove('is-dragging'));
+      qrZone.addEventListener('drop', (event) => {
+        event.preventDefault();
+        qrZone.classList.remove('is-dragging');
+        selectQrFile(event.dataTransfer.files[0]);
+      });
+      qrZone.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); qrInput.click(); }
+      });
+      qrForm.addEventListener('submit', (event) => {
+        if (!hasValidQr) { event.preventDefault(); showError('Upload a TNG QR code before continuing.'); }
+      });
+      window.addEventListener('beforeunload', () => { if (previewUrl) URL.revokeObjectURL(previewUrl); });
+    </script>
+  </body>
+</html>

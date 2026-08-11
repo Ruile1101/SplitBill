@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Scanned Bill Details — SmartSplit</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="index.html" aria-label="SmartSplit home"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3h8a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M9 8h6M9 12h6M9 16h3"/><path d="M4 7v10"/></svg></span><span class="brand-name">SmartSplit</span><span class="login-pill">NO LOGIN REQUIRED</span></a>
+      <ol class="progress" aria-label="Bill creation progress">
+        <li class="complete"><a href="setup.html" title="Back to Setup"><span><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m4 8 2.5 2.5L12 5"/></svg></span>Setup</a></li><i>›</i><li class="complete"><a href="qr-code.html" title="Back to QR Code"><span><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m4 8 2.5 2.5L12 5"/></svg></span>QR Code</a></li><i>›</i><li class="complete"><a href="upload.html" title="Back to Upload Receipt"><span><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m4 8 2.5 2.5L12 5"/></svg></span>Upload</a></li><i>›</i><li class="active"><span>4</span>OCR Scan</li><i>›</i><li><span>5</span>Review</li>
+      </ol>
+      <nav class="nav-links" aria-label="Main navigation"><a href="index.html#how-it-works">How it works</a><a class="source-link" href="https://github.com" target="_blank" rel="noreferrer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77 5.44 5.44 0 0 0 3.5 8.53c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></svg>Open Source</a></nav>
+    </header>
+    <main class="setup-main ocr-main">
+      <section class="bill-card ocr-card" aria-labelledby="bill-details-heading">
+        <div class="ocr-heading"><span class="ocr-status" id="ocr-status"><i></i> READING RECEIPT</span><strong id="merchant-name">Loading…</strong></div>
+        <h1 id="bill-details-heading">Scanned Bill Details</h1>
+        <p class="scan-source" id="scan-source">Checking the scanned receipt…</p>
+        <div class="line-items" id="ocr-items" aria-label="Receipt items"><div class="loading-row"><span></span><b></b></div><div class="loading-row"><span></span><b></b></div><div class="loading-row"><span></span><b></b></div></div>
+        <div class="bill-summary"><div><span>Subtotal</span><b id="subtotal">—</b></div><div><span>Service Charge (10%)</span><b id="service-charge">—</b></div><div><span>Tax (11%)</span><b id="tax">—</b></div></div>
+        <div class="total"><b>Total Bill</b><strong id="total">—</strong></div>
+        <a class="continue" id="confirm-ocr" href="review.html" aria-disabled="true">Confirm &amp; Proceed</a>
+      </section>
+    </main>
+    <script>
+      const fallbackResult = { source: 'demo', ocr_status: 'COMPLETED', merchant_name: 'ABC Restaurant', items: [{ name: 'Chicken Rice', price: 12 }, { name: 'Pizza', price: 16 }, { name: 'French Fries', price: 8 }, { name: 'Coke', price: 5 }], subtotal: 41, service_charge: 4.10, tax: 4.51, total: 49.61 };
+      const money = (value) => `RM${Number(value).toFixed(2)}`;
+      const ocrStatus = document.getElementById('ocr-status');
+      const merchantName = document.getElementById('merchant-name');
+      const scanSource = document.getElementById('scan-source');
+      const ocrItems = document.getElementById('ocr-items');
+      const confirmOcr = document.getElementById('confirm-ocr');
+      function renderOcr(result, isFallback) {
+        merchantName.textContent = result.merchant_name;
+        ocrStatus.innerHTML = '<i></i> OCR COMPLETED';
+        scanSource.textContent = isFallback ? 'Demo OCR result shown while the OCR service is being connected.' : `Receipt processed${sessionStorage.getItem('smartSplitReceiptName') ? `: ${sessionStorage.getItem('smartSplitReceiptName')}` : '.'}`;
+        ocrItems.replaceChildren(...result.items.map((item) => { const row = document.createElement('div'); const name = document.createElement('span'); const price = document.createElement('b'); name.textContent = item.name; price.textContent = money(item.price); row.append(name, price); return row; }));
+        document.getElementById('subtotal').textContent = money(result.subtotal);
+        document.getElementById('service-charge').textContent = money(result.service_charge);
+        document.getElementById('tax').textContent = money(result.tax);
+        document.getElementById('total').textContent = money(result.total);
+        sessionStorage.setItem('smartSplitOcrResult', JSON.stringify(result));
+        confirmOcr.removeAttribute('aria-disabled');
+      }
+      async function loadOcrResult() {
+        try { const response = await fetch('../backend/api/ocr-result.php', { headers: { Accept: 'application/json' } }); if (!response.ok) throw new Error('OCR result request failed'); renderOcr(await response.json(), false); }
+        catch (error) { renderOcr(fallbackResult, true); }
+      }
+      confirmOcr.addEventListener('click', (event) => { if (confirmOcr.getAttribute('aria-disabled') === 'true') event.preventDefault(); });
+      loadOcrResult();
+    </script>
+  </body>
+</html>

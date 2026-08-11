@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Upload Receipt — SmartSplit</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="index.html" aria-label="SmartSplit home"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3h8a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M9 8h6M9 12h6M9 16h3"/><path d="M4 7v10"/></svg></span><span class="brand-name">SmartSplit</span><span class="login-pill">NO LOGIN REQUIRED</span></a>
+      <ol class="progress" aria-label="Bill creation progress">
+        <li class="complete"><a href="setup.html" title="Back to Setup"><span><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m4 8 2.5 2.5L12 5"/></svg></span>Setup</a></li><i>›</i><li class="complete"><a href="qr-code.html" title="Back to QR Code"><span><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m4 8 2.5 2.5L12 5"/></svg></span>QR Code</a></li><i>›</i><li class="active"><span>3</span>Upload</li><i>›</i><li><span>4</span>OCR Scan</li><i>›</i><li><span>5</span>Review</li>
+      </ol>
+      <nav class="nav-links" aria-label="Main navigation"><a href="index.html#how-it-works">How it works</a><a class="source-link" href="https://github.com" target="_blank" rel="noreferrer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77 5.44 5.44 0 0 0 3.5 8.53c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></svg>Open Source</a></nav>
+    </header>
+    <main class="setup-main receipt-main">
+      <form class="bill-card receipt-card" action="ocr-scan.html" method="get" id="receipt-form">
+        <h1>Upload Receipt</h1>
+        <p class="receipt-description">Upload your shop receipt. Our system will extract the items<br /> and pricing instantly.</p>
+        <label class="receipt-zone" for="receipt-upload" id="receipt-drop-zone" tabindex="0" role="button" aria-describedby="receipt-upload-help">
+          <input id="receipt-upload" type="file" accept="image/jpeg,image/png,image/jpg" />
+          <span class="receipt-prompt" id="receipt-prompt"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3h10l6 6v7M18 3v7h7M20 21.5V25a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4v-4a4 4 0 0 1 4-4h3"/><path d="M23 18v7M19.5 21.5h7"/></svg><strong>Upload Receipt Image</strong><span id="receipt-upload-help">Supported formats: JPG / PNG / JPEG</span></span>
+          <span class="receipt-preview" id="receipt-preview" hidden><img id="receipt-preview-image" alt="Selected receipt preview" /><span><strong id="receipt-file-name"></strong><small>Ready to scan</small></span></span>
+        </label>
+        <p class="upload-error" id="receipt-upload-error" role="alert" hidden></p>
+        <button class="continue" id="receipt-continue" type="submit" disabled>Scan Receipt</button>
+      </form>
+    </main>
+    <script>
+      const receiptForm = document.getElementById('receipt-form');
+      const receiptInput = document.getElementById('receipt-upload');
+      const receiptZone = document.getElementById('receipt-drop-zone');
+      const receiptPrompt = document.getElementById('receipt-prompt');
+      const receiptPreview = document.getElementById('receipt-preview');
+      const receiptPreviewImage = document.getElementById('receipt-preview-image');
+      const receiptFileName = document.getElementById('receipt-file-name');
+      const receiptError = document.getElementById('receipt-upload-error');
+      const receiptContinue = document.getElementById('receipt-continue');
+      let receiptPreviewUrl = null;
+      let hasValidReceipt = false;
+
+      function showReceiptError(message) {
+        hasValidReceipt = false;
+        receiptError.textContent = message;
+        receiptError.hidden = false;
+        receiptZone.classList.add('has-error');
+        receiptZone.classList.remove('has-file');
+        receiptPreview.hidden = true;
+        receiptPrompt.hidden = false;
+        receiptContinue.disabled = true;
+      }
+
+      function selectReceipt(file) {
+        if (!file) return;
+        if (!['image/jpeg', 'image/png', 'image/jpg'].includes(file.type)) {
+          showReceiptError('Please select a JPG, JPEG, or PNG receipt image.');
+          return;
+        }
+        if (file.size > 8 * 1024 * 1024) {
+          showReceiptError('Please choose an image smaller than 8 MB.');
+          return;
+        }
+        if (receiptPreviewUrl) URL.revokeObjectURL(receiptPreviewUrl);
+        receiptPreviewUrl = URL.createObjectURL(file);
+        receiptPreviewImage.src = receiptPreviewUrl;
+        receiptFileName.textContent = file.name;
+        hasValidReceipt = true;
+        receiptError.hidden = true;
+        receiptZone.classList.remove('has-error');
+        receiptZone.classList.add('has-file');
+        receiptPrompt.hidden = true;
+        receiptPreview.hidden = false;
+        receiptContinue.disabled = false;
+      }
+
+      receiptInput.addEventListener('change', () => selectReceipt(receiptInput.files[0]));
+      receiptZone.addEventListener('dragover', (event) => { event.preventDefault(); receiptZone.classList.add('is-dragging'); });
+      receiptZone.addEventListener('dragleave', () => receiptZone.classList.remove('is-dragging'));
+      receiptZone.addEventListener('drop', (event) => {
+        event.preventDefault();
+        receiptZone.classList.remove('is-dragging');
+        selectReceipt(event.dataTransfer.files[0]);
+      });
+      receiptZone.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); receiptInput.click(); }
+      });
+      receiptForm.addEventListener('submit', (event) => {
+        if (!hasValidReceipt) { event.preventDefault(); showReceiptError('Upload a receipt image before scanning.'); }
+        else { sessionStorage.setItem('smartSplitReceiptName', receiptInput.files[0]?.name || receiptFileName.textContent); }
+      });
+      window.addEventListener('beforeunload', () => { if (receiptPreviewUrl) URL.revokeObjectURL(receiptPreviewUrl); });
+    </script>
+  </body>
+</html>

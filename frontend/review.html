@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Review Items — SmartSplit</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="index.html" aria-label="SmartSplit home"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3h8a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M9 8h6M9 12h6M9 16h3"/><path d="M4 7v10"/></svg></span><span class="brand-name">SmartSplit</span><span class="login-pill">NO LOGIN REQUIRED</span></a>
+      <ol class="progress" aria-label="Bill creation progress">
+        <li class="complete"><a href="setup.html" title="Back to Setup"><span><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m4 8 2.5 2.5L12 5"/></svg></span>Setup</a></li><i>›</i><li class="complete"><a href="qr-code.html" title="Back to QR Code"><span><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m4 8 2.5 2.5L12 5"/></svg></span>QR Code</a></li><i>›</i><li class="complete"><a href="upload.html" title="Back to Upload Receipt"><span><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m4 8 2.5 2.5L12 5"/></svg></span>Upload</a></li><i>›</i><li class="complete"><a href="ocr-scan.html" title="Back to OCR Scan"><span><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m4 8 2.5 2.5L12 5"/></svg></span>OCR Scan</a></li><i>›</i><li class="active"><span>5</span>Review</li>
+      </ol>
+      <nav class="nav-links" aria-label="Main navigation"><a href="index.html#how-it-works">How it works</a><a class="source-link" href="https://github.com" target="_blank" rel="noreferrer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77 5.44 5.44 0 0 0 3.5 8.53c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></svg>Open Source</a></nav>
+    </header>
+    <main class="setup-main review-main">
+      <form class="bill-card review-card" id="review-form">
+        <p class="review-note"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 2.2 14 13H2L8 2.2Z"/><path d="M8 5.5v3.6M8 11.1v.1"/></svg>Please review — OCR may not be 100% accurate.</p>
+        <h1>Review &amp; Edit Items</h1>
+        <div class="item-table">
+          <div class="table-head"><span>Item</span><span>Price</span><span>Action</span></div>
+          <div id="review-rows"></div>
+          <div class="table-row new-row">
+            <input id="new-item-name" placeholder="+ Add Item Name" aria-label="New item name" />
+            <input id="new-item-price" placeholder="RM0.00" aria-label="New item price" />
+            <button class="add-row" id="add-item-button" type="button">ADD</button>
+          </div>
+        </div>
+        <p class="review-status" id="review-status" role="status" aria-live="polite"></p>
+        <button class="continue" type="submit">Confirm Items</button>
+      </form>
+    </main>
+    <script>
+      const reviewForm = document.getElementById('review-form');
+      const reviewRows = document.getElementById('review-rows');
+      const reviewStatus = document.getElementById('review-status');
+      const newItemName = document.getElementById('new-item-name');
+      const newItemPrice = document.getElementById('new-item-price');
+      const addItemButton = document.getElementById('add-item-button');
+      const confirmButton = reviewForm.querySelector('.continue');
+      const editIcon = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 4h7l3 3v8H5z"/><path d="m8 12 4.7-4.7 1.5 1.5L9.5 13.5 7.5 14z"/></svg>';
+      const saveIcon = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="m5.5 10.4 2.8 2.8 6.2-6.3"/></svg>';
+      const money = (value) => `RM${Number(value).toFixed(2)}`;
+      const parsePrice = (value) => {
+        const parsed = Number(String(value).replace(/[^0-9.-]+/g, ''));
+        return Number.isFinite(parsed) ? parsed : 0;
+      };
+      const formatPrice = (value) => money(parsePrice(value));
+      let reviewItems = [];
+
+      function getInitialItems() {
+        try {
+          const storedResult = sessionStorage.getItem('smartSplitOcrResult');
+          if (storedResult) {
+            const parsed = JSON.parse(storedResult);
+            if (Array.isArray(parsed.items)) {
+              return parsed.items.map((item) => ({ name: item.name || 'Item', price: Number(item.price || 0) }));
+            }
+          }
+        } catch (error) {
+          console.warn('Unable to read OCR result from session storage.', error);
+        }
+
+        return [
+          { name: 'Chicken Rice', price: 12.00 },
+          { name: 'Pizza', price: 16.00 },
+          { name: 'French Fries', price: 8.00 },
+          { name: 'Coke', price: 5.00 }
+        ];
+      }
+
+      function renderRows(items, focusIndex = null) {
+        reviewItems = items;
+        reviewRows.replaceChildren(...items.map((item, index) => {
+          const row = document.createElement('div');
+          row.className = 'table-row';
+          row.dataset.index = String(index);
+
+          const nameInput = document.createElement('input');
+          nameInput.className = 'item-name';
+          nameInput.value = item.name;
+          nameInput.setAttribute('aria-label', `Item name ${index + 1}`);
+          nameInput.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault();
+              saveRow(index);
+            }
+          });
+
+          const priceInput = document.createElement('input');
+          priceInput.className = 'item-price';
+          priceInput.value = money(item.price);
+          priceInput.setAttribute('aria-label', `Item price ${index + 1}`);
+          priceInput.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault();
+              saveRow(index);
+            }
+          });
+
+          const actionButton = document.createElement('button');
+          actionButton.type = 'button';
+          actionButton.className = 'row-action';
+          actionButton.innerHTML = editIcon;
+          actionButton.setAttribute('aria-label', `Edit ${item.name}`);
+          actionButton.addEventListener('click', () => {
+            if (row.classList.contains('is-editing')) {
+              saveRow(index);
+            } else {
+              row.classList.add('is-editing');
+              actionButton.classList.add('is-saving');
+              actionButton.innerHTML = saveIcon;
+              actionButton.setAttribute('aria-label', `Save ${item.name}`);
+              nameInput.focus();
+              nameInput.select();
+            }
+          });
+
+          row.append(nameInput, priceInput, actionButton);
+          return row;
+        }));
+
+        if (focusIndex !== null) {
+          const targetRow = reviewRows.children[focusIndex];
+          if (targetRow) {
+            targetRow.classList.add('is-editing');
+            const button = targetRow.querySelector('.row-action');
+            button.classList.add('is-saving');
+            button.innerHTML = saveIcon;
+            button.setAttribute('aria-label', 'Save item');
+            const nameInput = targetRow.querySelector('.item-name');
+            nameInput.focus();
+            nameInput.select();
+          }
+        }
+      }
+
+      function saveRow(index) {
+        const row = reviewRows.children[index];
+        if (!row) return;
+        const nameInput = row.querySelector('.item-name');
+        const priceInput = row.querySelector('.item-price');
+        const actionButton = row.querySelector('.row-action');
+        const nextName = nameInput.value.trim() || 'Untitled Item';
+        const nextPrice = formatPrice(priceInput.value);
+        nameInput.value = nextName;
+        priceInput.value = nextPrice;
+        reviewItems[index] = { name: nextName, price: parsePrice(nextPrice) };
+        row.classList.remove('is-editing');
+        actionButton.classList.remove('is-saving');
+        actionButton.innerHTML = editIcon;
+        actionButton.setAttribute('aria-label', `Edit ${nextName}`);
+        reviewStatus.textContent = `Updated ${nextName}.`;
+      }
+
+      addItemButton.addEventListener('click', () => {
+        const name = newItemName.value.trim();
+        const price = newItemPrice.value.trim();
+        if (!name && !price) {
+          reviewStatus.textContent = 'Enter an item name and price to add a new line.';
+          newItemName.focus();
+          return;
+        }
+
+        reviewItems.push({ name: name || 'New Item', price: parsePrice(price || '0') });
+        renderRows(reviewItems);
+        newItemName.value = '';
+        newItemPrice.value = '';
+        reviewStatus.textContent = `Added ${reviewItems[reviewItems.length - 1].name}.`;
+        newItemName.focus();
+      });
+
+      reviewForm.addEventListener('submit', (event) => {
+        event.preventDefault();
+        reviewItems = reviewItems.map((item, index) => {
+          const row = reviewRows.children[index];
+          if (!row) return item;
+          const nameInput = row.querySelector('.item-name');
+          const priceInput = row.querySelector('.item-price');
+          const nextName = nameInput.value.trim() || item.name || 'Untitled Item';
+          const nextPrice = parsePrice(priceInput.value);
+          nameInput.value = nextName;
+          priceInput.value = money(nextPrice);
+          return { name: nextName, price: nextPrice };
+        });
+        sessionStorage.setItem('smartSplitReviewItems', JSON.stringify(reviewItems));
+        reviewStatus.textContent = 'Items confirmed and saved for the next step.';
+        confirmButton.textContent = 'Items Confirmed';
+        confirmButton.disabled = true;
+      });
+
+      renderRows(getInitialItems());
+      reviewStatus.textContent = 'Use the action button to edit each line, then confirm your items.';
+    </script>
+  </body>
+</html>
