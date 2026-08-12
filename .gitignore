@@ -1,7 +1,55 @@
-backend/venv/
+HELP.md
+
+# === Java / Maven Build Outputs ===
+target/
+!.mvn/wrapper/maven-wrapper.jar
+!**/src/main/**/target/
+!**/src/test/**/target/
+*.class
+*.log
+
+# === Python Dependencies & Cache ===
 __pycache__/
 *.py[cod]
-node_modules/
+*$py.class
+venv/
+env/
 .env
-.env.*
+python/venv/
+
+# === Node / Frontend Dependencies ===
+node_modules/
+dist/
+build/
+
+# === OS Generated Files ===
+.DS_Store
+Thumbs.db
+
+# === STS ===
+.apt_generated
+.classpath
+.factorypath
+.project
+.settings
+.springBeans
+.sts4-cache
+
+# === IntelliJ IDEA ===
+.idea
+*.iws
+*.iml
+*.ipr
+
+# === NetBeans ===
+/nbproject/private/
+/nbbuild/
+/dist/
+/nbdist/
+/.nb-gradle/
+build/
+!**/src/main/**/build/
+!**/src/test/**/build/
+
+# === VS Code ===
 .vscode/

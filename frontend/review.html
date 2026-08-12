@@ -186,6 +186,8 @@
         reviewStatus.textContent = 'Items confirmed and saved for the next step.';
         confirmButton.textContent = 'Items Confirmed';
         confirmButton.disabled = true;
+
+        window.location.href = 'add-people.html';
       });
 
       renderRows(getInitialItems());

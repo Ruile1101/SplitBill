@@ -28,14 +28,65 @@
       </nav>
     </header>
     <main class="setup-main">
-      <form class="bill-card" action="qr-code.html" method="get">
-        <div class="card-heading"><h1>Create New Bill</h1><span class="bill-id">BILL-8F29KD</span><p>Enter basic details to launch your temporary split room.</p></div>
+      <form class="bill-card" id="setup-form">
+        <div class="card-heading">
+          <h1>Create New Bill</h1>
+          <p>Enter basic details to launch your temporary split room.</p>
+        </div>
         <label for="bill-name">Bill Name <em>*</em></label>
         <input id="bill-name" name="bill-name" type="text" placeholder="Dinner at Sushi King" required />
+        
         <label for="payer-name">Payer Name <em>*</em></label>
-        <input id="payer-name" name="payer-name" type="text" placeholder="Mak" required />
-        <button class="continue" type="submit">Continue</button>
+        <input id="payer-name" name="payer-name" type="text" placeholder="John" required />
+        
+        <button class="continue" type="submit" id="submit-btn">Continue</button>
       </form>
     </main>
+
+    <script>
+      const setupForm = document.getElementById('setup-form');
+      const submitBtn = document.getElementById('submit-btn');
+
+      setupForm.addEventListener('submit', async (event) => {
+        event.preventDefault(); 
+        
+        const billName = document.getElementById('bill-name').value.trim();
+        const payerName = document.getElementById('payer-name').value.trim();
+        
+        submitBtn.textContent = 'Creating...';
+        submitBtn.disabled = true;
+
+        try {
+          const response = await fetch('http://localhost:8080/api/bills', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+              billName: billName,
+              payerName: payerName
+            })
+          });
+
+          if (!response.ok) {
+            throw new Error('Failed to create bill on the server.');
+          }
+
+          const data = await response.json();
+          
+          sessionStorage.setItem('smartSplitBillCode', data.billCode);
+          sessionStorage.setItem('smartSplitToken', data.managementToken);
+          sessionStorage.setItem('smartSplitPayerName', data.payerName);
+
+          window.location.href = 'qr-code.html';
+
+        } catch (error) {
+          console.error(error);
+          alert('Error creating bill. Is your backend running?');
+          submitBtn.textContent = 'Continue';
+          submitBtn.disabled = false;
+        }
+      });
+    </script>
   </body>
 </html>
