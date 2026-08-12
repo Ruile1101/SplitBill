@@ -8,8 +8,8 @@
   if (override) {
     sessionStorage.setItem('smartSplitApiBase', override);
   }
-  const isHttp = window.location.protocol.startsWith('http');
+
+  const defaultApiBase = 'http://localhost:8082';
   window.SMARTSPLIT_API_BASE =
-    sessionStorage.getItem('smartSplitApiBase') ||
-    (isHttp ? window.location.origin : 'http://localhost:8000');
+    sessionStorage.getItem('smartSplitApiBase') || defaultApiBase;
 })();

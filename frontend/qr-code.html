@@ -8,6 +8,15 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="styles.css" />
+    <style>
+      /* Additional styles for the live camera UI */
+      .cam-actions { margin-top: 10px; display: flex; gap: 10px; justify-content: center; }
+      .btn-secondary { background: #e5ecf5; color: #243047; border: none; padding: 8px 12px; border-radius: 6px; font-weight: 600; cursor: pointer; font-size: 11px; }
+      .btn-secondary:hover { background: #d3dfef; }
+      #camera-container { display: flex; flex-direction: column; align-items: center; margin-bottom: 15px; }
+      #camera-stream { width: 100%; max-width: 320px; border-radius: 9px; border: 2px solid #10ba82; background: #000; }
+      .hidden { display: none !important; }
+    </style>
   </head>
   <body>
     <header class="site-header">
@@ -19,21 +28,59 @@
       </ol>
       <nav class="nav-links" aria-label="Main navigation"><a href="index.html#how-it-works">How it works</a><a class="source-link" href="https://github.com" target="_blank" rel="noreferrer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77 5.44 5.44 0 0 0 3.5 8.53c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></svg>Open Source</a></nav>
     </header>
+    
     <main class="setup-main qr-main">
-      <form class="bill-card qr-card" action="upload.html" method="get" id="qr-form">
-        <div class="payer-line">PAYER: <strong>MAK</strong></div>
+      <form class="bill-card qr-card" id="qr-form">
+        <div class="payer-line">PAYER: <strong id="display-payer-name">LOADING...</strong></div>
         <h1>Add Payment QR</h1>
-        <p class="qr-description">This QR code will be presented to others so they can<br /> immediately pay you back.</p>
-        <label class="upload-zone" for="qr-upload" id="qr-drop-zone" tabindex="0" role="button" aria-describedby="qr-upload-help">
-          <input id="qr-upload" type="file" accept="image/*" />
-          <span class="upload-prompt" id="upload-prompt"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12V8a3 3 0 0 1 3-3h4M20 5h4a3 3 0 0 1 3 3v4M27 20v4a3 3 0 0 1-3 3h-4M12 27H8a3 3 0 0 1-3-3v-4"/><path d="M12 11h8v8h-8z"/></svg><strong>Upload TNG QR Code</strong><span id="qr-upload-help">Drop your saved Touch 'n Go screenshot here</span></span>
-          <span class="upload-preview" id="upload-preview" hidden><img id="qr-preview-image" alt="Selected TNG QR code" /><span><strong id="qr-file-name"></strong><small>Ready to continue</small></span></span>
-        </label>
-        <p class="upload-error" id="upload-error" role="alert" hidden></p>
-        <button class="continue" id="qr-continue" type="submit" disabled>Continue</button>
+        <p class="qr-description">This QR code will be presented to others so they can immediately pay you back.</p>
+        
+        <!-- Live Camera UI -->
+        <div id="camera-container" class="hidden">
+          <video id="camera-stream" autoplay playsinline></video>
+          <canvas id="camera-canvas" class="hidden"></canvas>
+          <div class="cam-actions">
+            <button type="button" class="btn-secondary" id="capture-btn">📸 Snap Picture</button>
+            <button type="button" class="btn-secondary" id="cancel-cam-btn">Cancel</button>
+          </div>
+        </div>
+
+        <!-- File Upload UI -->
+        <div id="upload-container">
+          <label class="upload-zone" for="qr-upload" id="qr-drop-zone" tabindex="0">
+            <input id="qr-upload" type="file" accept="image/*" />
+            <span class="upload-prompt" id="upload-prompt">
+              <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12V8a3 3 0 0 1 3-3h4M20 5h4a3 3 0 0 1 3 3v4M27 20v4a3 3 0 0 1-3 3h-4M12 27H8a3 3 0 0 1-3-3v-4"/><path d="M12 11h8v8h-8z"/></svg>
+              <strong>Upload TNG QR Code</strong>
+              <span id="qr-upload-help">Drop screenshot here</span>
+            </span>
+            <span class="upload-preview hidden" id="upload-preview">
+              <img id="qr-preview-image" alt="Selected TNG QR code" />
+              <span><strong id="qr-file-name"></strong><small>Ready to continue</small></span>
+            </span>
+          </label>
+          <div class="cam-actions" style="margin-top: 12px;">
+            <button type="button" class="btn-secondary" id="start-cam-btn">📷 Use Live Camera</button>
+          </div>
+        </div>
+
+        <p class="upload-error hidden" id="upload-error" role="alert"></p>
+        <button class="continue" id="qr-continue" type="submit" disabled>Upload & Continue</button>
       </form>
     </main>
+
     <script>
+      // Load user data from Step 1
+      const payerName = sessionStorage.getItem('smartSplitPayerName') || 'Unknown';
+      const billCode = sessionStorage.getItem('smartSplitBillCode');
+      document.getElementById('display-payer-name').textContent = payerName.toUpperCase();
+
+      if (!billCode) {
+        alert("Session expired or bill not created. Returning to setup.");
+        window.location.href = "setup.html";
+      }
+
+      // UI Elements
       const qrForm = document.getElementById('qr-form');
       const qrInput = document.getElementById('qr-upload');
       const qrZone = document.getElementById('qr-drop-zone');
@@ -43,58 +90,134 @@
       const qrFileName = document.getElementById('qr-file-name');
       const qrError = document.getElementById('upload-error');
       const qrContinue = document.getElementById('qr-continue');
+      const uploadContainer = document.getElementById('upload-container');
+
+      // Camera Elements
+      const cameraContainer = document.getElementById('camera-container');
+      const videoElement = document.getElementById('camera-stream');
+      const canvasElement = document.getElementById('camera-canvas');
+      const startCamBtn = document.getElementById('start-cam-btn');
+      const captureBtn = document.getElementById('capture-btn');
+      const cancelCamBtn = document.getElementById('cancel-cam-btn');
+
       let previewUrl = null;
-      let hasValidQr = false;
+      let activeFile = null; // Will store either the uploaded File or captured Blob
+      let stream = null;
 
       function showError(message) {
-        hasValidQr = false;
+        activeFile = null;
         qrError.textContent = message;
-        qrError.hidden = false;
+        qrError.classList.remove('hidden');
         qrZone.classList.add('has-error');
-        qrZone.classList.remove('has-file');
-        qrPreview.hidden = true;
-        qrPrompt.hidden = false;
+        qrPreview.classList.add('hidden');
+        qrPrompt.classList.remove('hidden');
         qrContinue.disabled = true;
       }
 
-      function selectQrFile(file) {
+      function selectQrFile(file, fileName = "captured-qr.png") {
         if (!file) return;
         if (!file.type.startsWith('image/')) {
-          showError('Please select a PNG, JPG, or other image file.');
+          showError('Please select a PNG or JPG image file.');
           return;
         }
         if (file.size > 5 * 1024 * 1024) {
           showError('Please choose an image smaller than 5 MB.');
           return;
         }
+
         if (previewUrl) URL.revokeObjectURL(previewUrl);
         previewUrl = URL.createObjectURL(file);
         qrPreviewImage.src = previewUrl;
-        qrFileName.textContent = file.name;
-        hasValidQr = true;
-        qrError.hidden = true;
+        
+        // Handle both File objects (from upload) and Blob objects (from camera)
+        qrFileName.textContent = file.name || fileName; 
+        
+        activeFile = file;
+        qrError.classList.add('hidden');
         qrZone.classList.remove('has-error');
-        qrZone.classList.add('has-file');
-        qrPrompt.hidden = true;
-        qrPreview.hidden = false;
+        qrPrompt.classList.add('hidden');
+        qrPreview.classList.remove('hidden');
         qrContinue.disabled = false;
       }
 
+      // --- File Upload Logic ---
       qrInput.addEventListener('change', () => selectQrFile(qrInput.files[0]));
-      qrZone.addEventListener('dragover', (event) => { event.preventDefault(); qrZone.classList.add('is-dragging'); });
+      qrZone.addEventListener('dragover', (e) => { e.preventDefault(); qrZone.classList.add('is-dragging'); });
       qrZone.addEventListener('dragleave', () => qrZone.classList.remove('is-dragging'));
-      qrZone.addEventListener('drop', (event) => {
-        event.preventDefault();
+      qrZone.addEventListener('drop', (e) => {
+        e.preventDefault();
         qrZone.classList.remove('is-dragging');
-        selectQrFile(event.dataTransfer.files[0]);
+        selectQrFile(e.dataTransfer.files[0]);
       });
-      qrZone.addEventListener('keydown', (event) => {
-        if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); qrInput.click(); }
+
+      // --- Live Camera Logic ---
+      startCamBtn.addEventListener('click', async () => {
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+          videoElement.srcObject = stream;
+          uploadContainer.classList.add('hidden');
+          cameraContainer.classList.remove('hidden');
+          qrError.classList.add('hidden');
+        } catch (err) {
+          showError("Camera access denied or unavailable.");
+        }
       });
-      qrForm.addEventListener('submit', (event) => {
-        if (!hasValidQr) { event.preventDefault(); showError('Upload a TNG QR code before continuing.'); }
+
+      function stopCamera() {
+        if (stream) {
+          stream.getTracks().forEach(track => track.stop());
+          stream = null;
+        }
+        cameraContainer.classList.add('hidden');
+        uploadContainer.classList.remove('hidden');
+      }
+
+      cancelCamBtn.addEventListener('click', stopCamera);
+
+      captureBtn.addEventListener('click', () => {
+        // Draw video frame to canvas
+        canvasElement.width = videoElement.videoWidth;
+        canvasElement.height = videoElement.videoHeight;
+        const context = canvasElement.getContext('2d');
+        context.drawImage(videoElement, 0, 0, canvasElement.width, canvasElement.height);
+        
+        // Convert canvas to Blob (Image file)
+        canvasElement.toBlob((blob) => {
+          stopCamera();
+          selectQrFile(blob, "live-capture.jpg");
+        }, 'image/jpeg', 0.9);
       });
-      window.addEventListener('beforeunload', () => { if (previewUrl) URL.revokeObjectURL(previewUrl); });
+
+      // --- API Submission Logic ---
+      qrForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        if (!activeFile) return showError('Upload or capture a QR code before continuing.');
+
+        qrContinue.textContent = 'Uploading...';
+        qrContinue.disabled = true;
+
+        const formData = new FormData();
+        // Append the file (Blob or File) to the form data
+        formData.append('qrCodeImage', activeFile, activeFile.name || 'qr-code.jpg');
+
+        try {
+          // Sending to the centralized config port (8082 based on your recent fix)
+          const response = await fetch(`http://localhost:8082/api/bills/${billCode}/qr`, {
+            method: 'POST',
+            body: formData
+          });
+
+          if (!response.ok) throw new Error('Upload failed');
+
+          // Move to next step
+          window.location.href = 'upload.html';
+
+        } catch (error) {
+          console.error(error);
+          showError('Failed to upload image to database. Is the backend running?');
+          qrContinue.textContent = 'Upload & Continue';
+        }
+      });
     </script>
   </body>
 </html>
